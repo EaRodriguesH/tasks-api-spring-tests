@@ -372,14 +372,25 @@ class TaskApiIntegrationTest {
                 .then()
                 .statusCode(201);
 
-        // Absurd due date year -> 400
+        // Absurd due date year -> 400 with field error on 'dueDate' (both create and update)
         given()
                 .contentType(ContentType.JSON)
                 .body("{\"title\":\"Far future task\",\"dueDate\":\"+999999999-01-01\"}")
                 .when()
                 .post("/api/v1/tasks")
                 .then()
-                .statusCode(400);
+                .statusCode(400)
+                .body("errors.dueDate", notNullValue());
+
+        Integer validId = createTask("Task for year update check", "LOW");
+        given()
+                .contentType(ContentType.JSON)
+                .body("{\"title\":\"Task for year update check\",\"status\":\"TODO\",\"priority\":\"LOW\",\"dueDate\":\"2101-01-01\"}")
+                .when()
+                .put("/api/v1/tasks/{id}", validId)
+                .then()
+                .statusCode(400)
+                .body("errors.dueDate", notNullValue());
 
         // Existing overdue task can be completed via PUT while keeping its existing past dueDate
         LocalDate pastDate = LocalDate.now().minusDays(3);
