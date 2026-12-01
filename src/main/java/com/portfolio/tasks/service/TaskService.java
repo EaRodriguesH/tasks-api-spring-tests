@@ -4,6 +4,7 @@ import com.portfolio.tasks.dto.CreateTaskRequest;
 import com.portfolio.tasks.dto.TaskResponse;
 import com.portfolio.tasks.dto.UpdateTaskRequest;
 import com.portfolio.tasks.exception.DuplicateTaskTitleException;
+import com.portfolio.tasks.exception.InvalidDueDateException;
 import com.portfolio.tasks.exception.InvalidSortPropertyException;
 import com.portfolio.tasks.exception.TaskNotFoundException;
 import com.portfolio.tasks.model.Task;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Set;
 
 @Service
@@ -72,6 +74,12 @@ public class TaskService {
     public TaskResponse update(Long id, UpdateTaskRequest request) {
         Task task = findOrThrow(id);
         String normalizedTitle = request.title().trim();
+
+        if (request.dueDate() != null
+                && request.dueDate().isBefore(LocalDate.now())
+                && !request.dueDate().equals(task.getDueDate())) {
+            throw new InvalidDueDateException("Due date cannot be in the past");
+        }
 
         if (request.status() != TaskStatus.DONE
                 && taskRepository.existsByTitleIgnoreCaseAndStatusNotAndIdNot(normalizedTitle, TaskStatus.DONE, id)) {

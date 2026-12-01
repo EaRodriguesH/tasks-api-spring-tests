@@ -1,5 +1,8 @@
 package com.portfolio.tasks;
 
+import com.portfolio.tasks.model.Task;
+import com.portfolio.tasks.model.TaskPriority;
+import com.portfolio.tasks.model.TaskStatus;
 import com.portfolio.tasks.repository.TaskRepository;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -331,6 +334,69 @@ class TaskApiIntegrationTest {
                 .then()
                 .statusCode(404)
                 .body("title", equalTo("Resource Not Found"));
+    }
+
+    @Test
+    void shouldReturn405And415And406InsteadOf500ForClientProtocolErrors() {
+        given()
+                .when()
+                .delete("/api/v1/tasks")
+                .then()
+                .statusCode(405);
+
+        given()
+                .contentType(ContentType.TEXT)
+                .body("plain text")
+                .when()
+                .post("/api/v1/tasks")
+                .then()
+                .statusCode(415);
+
+        given()
+                .accept("application/xml")
+                .when()
+                .get("/api/v1/tasks")
+                .then()
+                .statusCode(406);
+    }
+
+    @Test
+    void shouldAcceptExpandingUnicodeTitleAndRejectAbsurdYearAndAllowEditingOverdueTask() {
+        // 61 Turkish dotted I ('\u0130') expands to 122 chars in lowercase -> must still succeed (201), not 409
+        String turkishTitle = "\u0130".repeat(61);
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("title", turkishTitle, "priority", "LOW"))
+                .when()
+                .post("/api/v1/tasks")
+                .then()
+                .statusCode(201);
+
+        // Absurd due date year -> 400
+        given()
+                .contentType(ContentType.JSON)
+                .body("{\"title\":\"Far future task\",\"dueDate\":\"+999999999-01-01\"}")
+                .when()
+                .post("/api/v1/tasks")
+                .then()
+                .statusCode(400);
+
+        // Existing overdue task can be completed via PUT while keeping its existing past dueDate
+        LocalDate pastDate = LocalDate.now().minusDays(3);
+        Task overdue = taskRepository.save(new Task("Overdue task", null, TaskStatus.TODO, TaskPriority.HIGH, pastDate));
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "title", "Overdue task",
+                        "status", "DONE",
+                        "priority", "HIGH",
+                        "dueDate", pastDate.toString()
+                ))
+                .when()
+                .put("/api/v1/tasks/{id}", overdue.getId())
+                .then()
+                .statusCode(200)
+                .body("status", equalTo("DONE"));
     }
 
     private Integer createTask(String title, String priority) {

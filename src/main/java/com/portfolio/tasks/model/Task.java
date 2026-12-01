@@ -27,7 +27,7 @@ public class Task {
     @Column(nullable = false, length = 120)
     private String title;
 
-    @Column(name = "active_title_key", unique = true, length = 120)
+    @Column(name = "active_title_key", unique = true, length = 255)
     private String activeTitleKey;
 
     @Column(length = 1000)

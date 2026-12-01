@@ -1,6 +1,7 @@
 package com.portfolio.tasks.dto;
 
 import com.portfolio.tasks.model.TaskPriority;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,5 +24,10 @@ public record CreateTaskRequest(
     public CreateTaskRequest {
         title = title != null ? title.trim() : null;
         description = description != null ? description.trim() : null;
+    }
+
+    @AssertTrue(message = "Due date year must not exceed 2100")
+    public boolean isDueDateYearReasonable() {
+        return dueDate == null || dueDate.getYear() <= 2100;
     }
 }
