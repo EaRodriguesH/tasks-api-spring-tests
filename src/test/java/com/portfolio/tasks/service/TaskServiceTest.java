@@ -48,7 +48,7 @@ class TaskServiceTest {
         );
         when(taskRepository.existsByTitleIgnoreCaseAndStatusNot("Write unit tests", TaskStatus.DONE))
                 .thenReturn(false);
-        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> {
+        when(taskRepository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> {
             Task saved = invocation.getArgument(0);
             saved.setId(1L);
             return saved;
@@ -73,7 +73,7 @@ class TaskServiceTest {
                 .isInstanceOf(DuplicateTaskTitleException.class)
                 .hasMessageContaining("Prepare demo");
 
-        verify(taskRepository, never()).save(any());
+        verify(taskRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -92,7 +92,7 @@ class TaskServiceTest {
         when(taskRepository.findById(5L)).thenReturn(Optional.of(existing));
         when(taskRepository.existsByTitleIgnoreCaseAndStatusNotAndIdNot("New title", TaskStatus.DONE, 5L))
                 .thenReturn(false);
-        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskRepository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UpdateTaskRequest request = new UpdateTaskRequest(
                 "New title",

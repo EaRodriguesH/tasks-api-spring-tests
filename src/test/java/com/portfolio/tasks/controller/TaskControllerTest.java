@@ -125,4 +125,13 @@ class TaskControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid Parameter"));
     }
+
+    @Test
+    void shouldNotMaskGenericIllegalArgumentExceptionAsInvalidSortProperty() throws Exception {
+        when(taskService.getById(1L)).thenThrow(new IllegalArgumentException("internal invariant failed"));
+
+        mockMvc.perform(get("/api/v1/tasks/1"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.title").value("Internal Server Error"));
+    }
 }

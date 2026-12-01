@@ -20,4 +20,8 @@ public record CreateTaskRequest(
         @FutureOrPresent(message = "Due date cannot be in the past")
         LocalDate dueDate
 ) {
+    public CreateTaskRequest {
+        title = title != null ? title.trim() : null;
+        description = description != null ? description.trim() : null;
+    }
 }

@@ -10,9 +10,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Locale;
 
 @Entity
 @Table(name = "tasks")
@@ -24,6 +26,9 @@ public class Task {
 
     @Column(nullable = false, length = 120)
     private String title;
+
+    @Column(name = "active_title_key", unique = true, length = 120)
+    private String activeTitleKey;
 
     @Column(length = 1000)
     private String description;
@@ -44,6 +49,9 @@ public class Task {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    @Version
+    private Long version;
+
     protected Task() {
     }
 
@@ -53,6 +61,7 @@ public class Task {
         this.status = status != null ? status : TaskStatus.TODO;
         this.priority = priority != null ? priority : TaskPriority.MEDIUM;
         this.dueDate = dueDate;
+        syncActiveTitleKey();
     }
 
     @PrePersist
@@ -60,11 +69,21 @@ public class Task {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
+        syncActiveTitleKey();
     }
 
     @PreUpdate
     void onUpdate() {
         this.updatedAt = Instant.now();
+        syncActiveTitleKey();
+    }
+
+    private void syncActiveTitleKey() {
+        if (this.status == TaskStatus.DONE || this.title == null) {
+            this.activeTitleKey = null;
+        } else {
+            this.activeTitleKey = this.title.trim().toLowerCase(Locale.ROOT);
+        }
     }
 
     public Long getId() {
@@ -81,6 +100,7 @@ public class Task {
 
     public void setTitle(String title) {
         this.title = title;
+        syncActiveTitleKey();
     }
 
     public String getDescription() {
@@ -97,6 +117,7 @@ public class Task {
 
     public void setStatus(TaskStatus status) {
         this.status = status;
+        syncActiveTitleKey();
     }
 
     public TaskPriority getPriority() {

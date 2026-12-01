@@ -19,7 +19,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
             SELECT t FROM Task t
             WHERE (:status IS NULL OR t.status = :status)
               AND (:priority IS NULL OR t.priority = :priority)
-              AND (:search IS NULL OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (:search IS NULL OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\')
             """)
     Page<Task> search(
             @Param("status") TaskStatus status,

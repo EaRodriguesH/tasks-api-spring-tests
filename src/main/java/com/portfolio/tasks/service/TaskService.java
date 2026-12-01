@@ -4,11 +4,13 @@ import com.portfolio.tasks.dto.CreateTaskRequest;
 import com.portfolio.tasks.dto.TaskResponse;
 import com.portfolio.tasks.dto.UpdateTaskRequest;
 import com.portfolio.tasks.exception.DuplicateTaskTitleException;
+import com.portfolio.tasks.exception.InvalidSortPropertyException;
 import com.portfolio.tasks.exception.TaskNotFoundException;
 import com.portfolio.tasks.model.Task;
 import com.portfolio.tasks.model.TaskPriority;
 import com.portfolio.tasks.model.TaskStatus;
 import com.portfolio.tasks.repository.TaskRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -44,7 +46,7 @@ public class TaskService {
                 request.priority() != null ? request.priority() : TaskPriority.MEDIUM,
                 request.dueDate()
         );
-        Task saved = taskRepository.save(task);
+        Task saved = saveOrThrowDuplicate(task, normalizedTitle);
         return TaskResponse.from(saved);
     }
 
@@ -52,10 +54,10 @@ public class TaskService {
     public Page<TaskResponse> list(TaskStatus status, TaskPriority priority, String search, Pageable pageable) {
         for (Sort.Order order : pageable.getSort()) {
             if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
-                throw new IllegalArgumentException("Invalid sort property '" + order.getProperty() + "'");
+                throw new InvalidSortPropertyException(order.getProperty());
             }
         }
-        String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
+        String normalizedSearch = (search != null && !search.isBlank()) ? escapeLike(search.trim()) : null;
         return taskRepository.search(status, priority, normalizedSearch, pageable)
                 .map(TaskResponse::from);
     }
@@ -82,7 +84,7 @@ public class TaskService {
         task.setPriority(request.priority());
         task.setDueDate(request.dueDate());
 
-        return TaskResponse.from(taskRepository.save(task));
+        return TaskResponse.from(saveOrThrowDuplicate(task, normalizedTitle));
     }
 
     @Transactional
@@ -94,13 +96,28 @@ public class TaskService {
             throw new DuplicateTaskTitleException(task.getTitle());
         }
         task.setStatus(newStatus);
-        return TaskResponse.from(taskRepository.save(task));
+        return TaskResponse.from(saveOrThrowDuplicate(task, task.getTitle()));
     }
 
     @Transactional
     public void delete(Long id) {
         Task task = findOrThrow(id);
         taskRepository.delete(task);
+    }
+
+    private Task saveOrThrowDuplicate(Task task, String title) {
+        try {
+            return taskRepository.saveAndFlush(task);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateTaskTitleException(title);
+        }
+    }
+
+    private static String escapeLike(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private Task findOrThrow(Long id) {

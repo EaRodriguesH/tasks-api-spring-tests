@@ -10,9 +10,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -190,6 +198,139 @@ class TaskApiIntegrationTest {
                 .then()
                 .statusCode(400)
                 .body("title", equalTo("Invalid Sort Property"));
+    }
+
+    @Test
+    void shouldAllowOnlyOneActiveTaskUnderConcurrentCreatesWithSameTitle() throws Exception {
+        int threads = 20;
+        CountDownLatch startGate = new CountDownLatch(1);
+        List<Future<Integer>> futures = new ArrayList<>();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                Callable<Integer> task = () -> {
+                    startGate.await();
+                    return given()
+                            .contentType(ContentType.JSON)
+                            .body(Map.of("title", "Concurrent Unique Task", "priority", "HIGH"))
+                            .when()
+                            .post("/api/v1/tasks")
+                            .then()
+                            .extract()
+                            .statusCode();
+                };
+                futures.add(executor.submit(task));
+            }
+            startGate.countDown();
+
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get());
+            }
+
+            long created = statuses.stream().filter(s -> s == 201).count();
+            long conflicts = statuses.stream().filter(s -> s == 409).count();
+
+            assertThat(created).isEqualTo(1);
+            assertThat(conflicts).isEqualTo(threads - 1);
+            assertThat(taskRepository.count()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void shouldRejectPaddedShortTitleOnCreateAndUpdate() {
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("title", "  a  ", "priority", "LOW"))
+                .when()
+                .post("/api/v1/tasks")
+                .then()
+                .statusCode(400)
+                .body("title", equalTo("Validation Failed"))
+                .body("errors.title", notNullValue());
+
+        Integer id = createTask("Valid Initial Title", "MEDIUM");
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "title", "  ab  ",
+                        "status", "TODO",
+                        "priority", "MEDIUM"
+                ))
+                .when()
+                .put("/api/v1/tasks/{id}", id)
+                .then()
+                .statusCode(400)
+                .body("title", equalTo("Validation Failed"))
+                .body("errors.title", notNullValue());
+    }
+
+    @Test
+    void shouldRejectPastDueDateAndDuplicateTitleOnPut() {
+        Integer firstId = createTask("First Active Task", "HIGH");
+        Integer secondId = createTask("Second Active Task", "LOW");
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "title", "Second Active Task",
+                        "status", "TODO",
+                        "priority", "LOW",
+                        "dueDate", LocalDate.now().minusDays(1).toString()
+                ))
+                .when()
+                .put("/api/v1/tasks/{id}", secondId)
+                .then()
+                .statusCode(400)
+                .body("title", equalTo("Validation Failed"))
+                .body("errors.dueDate", notNullValue());
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "title", "first active task",
+                        "status", "IN_PROGRESS",
+                        "priority", "LOW"
+                ))
+                .when()
+                .put("/api/v1/tasks/{id}", secondId)
+                .then()
+                .statusCode(409)
+                .body("title", equalTo("Duplicate Task Title"));
+
+        assertThat(firstId).isNotEqualTo(secondId);
+    }
+
+    @Test
+    void shouldEscapeLikeWildcardsInSearchParameter() {
+        createTask("100% test coverage", "HIGH");
+        createTask("1000 test cases", "HIGH");
+
+        given()
+                .queryParam("search", "%")
+                .when()
+                .get("/api/v1/tasks")
+                .then()
+                .statusCode(200)
+                .body("content", hasSize(1))
+                .body("content[0].title", equalTo("100% test coverage"));
+    }
+
+    @Test
+    void shouldReturn404OnDeleteNonExistentTaskAndProblemDetailOnUnknownRoute() {
+        given()
+                .when()
+                .delete("/api/v1/tasks/999999")
+                .then()
+                .statusCode(404)
+                .body("title", equalTo("Task Not Found"));
+
+        given()
+                .when()
+                .get("/api/v1/does-not-exist")
+                .then()
+                .statusCode(404)
+                .body("title", equalTo("Resource Not Found"));
     }
 
     private Integer createTask(String title, String priority) {

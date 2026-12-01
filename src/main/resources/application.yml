@@ -8,14 +8,14 @@ spring:
     password:
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: create-drop
     open-in-view: false
     properties:
       hibernate:
         format_sql: true
   h2:
     console:
-      enabled: true
+      enabled: false
       path: /h2-console
 
 server:

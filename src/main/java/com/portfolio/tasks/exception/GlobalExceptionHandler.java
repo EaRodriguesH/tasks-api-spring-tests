@@ -5,11 +5,13 @@ import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.net.URI;
 import java.time.Instant;
@@ -61,9 +63,39 @@ public class GlobalExceptionHandler {
         return buildProblemDetail(HttpStatus.BAD_REQUEST, "Invalid Parameter", message, request);
     }
 
-    @ExceptionHandler({PropertyReferenceException.class, IllegalArgumentException.class})
+    @ExceptionHandler({PropertyReferenceException.class, InvalidSortPropertyException.class})
     public ProblemDetail handleInvalidSortProperty(RuntimeException ex, HttpServletRequest request) {
         return buildProblemDetail(HttpStatus.BAD_REQUEST, "Invalid Sort Property", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ProblemDetail handleNoResourceFound(NoResourceFoundException ex, HttpServletRequest request) {
+        return buildProblemDetail(
+                HttpStatus.NOT_FOUND,
+                "Resource Not Found",
+                "No endpoint found for " + request.getRequestURI(),
+                request
+        );
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
+        return buildProblemDetail(
+                HttpStatus.CONFLICT,
+                "Concurrent Modification",
+                "The task was modified by another request; reload and retry",
+                request
+        );
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail handleUnexpected(Exception ex, HttpServletRequest request) {
+        return buildProblemDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Internal Server Error",
+                "An unexpected error occurred",
+                request
+        );
     }
 
     private ProblemDetail buildProblemDetail(HttpStatus status, String title, String detail, HttpServletRequest request) {

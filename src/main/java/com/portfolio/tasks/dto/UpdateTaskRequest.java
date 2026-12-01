@@ -2,6 +2,7 @@ package com.portfolio.tasks.dto;
 
 import com.portfolio.tasks.model.TaskPriority;
 import com.portfolio.tasks.model.TaskStatus;
+import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -22,6 +23,11 @@ public record UpdateTaskRequest(
         @NotNull(message = "Priority is required")
         TaskPriority priority,
 
+        @FutureOrPresent(message = "Due date cannot be in the past")
         LocalDate dueDate
 ) {
+    public UpdateTaskRequest {
+        title = title != null ? title.trim() : null;
+        description = description != null ? description.trim() : null;
+    }
 }
